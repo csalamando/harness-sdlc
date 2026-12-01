@@ -3,7 +3,7 @@ name: sdlc-diagrams
 description: "Generador de diagramas del arnés SDLC. Routing canónico PLT-01 D1–D8 (ADR-005): IR JSON interactivo para contexto C4 L1, contenedores C4 L2, despliegue, integración/mensajería, dataflow/DFD, componentes C4 L3 con drill-down y threat-model STRIDE; Mermaid sequenceDiagram para flujos funcionales D4. Iconos opcionales de Python Diagrams 0.25.1 sincronizados a caché local con SHA-256 e incrustados en HTML sin red ni Graphviz. IR con foco/lens/detalle/insights, tema claro/oscuro, badges de ubicación, validación, diff Before/After y anti-drift. También soporta capability-map BIAN, ER, stakeholder/onion, workflow, lifecycle y sequence simple; pipeline CI/CD derivado de GitHub Actions; Mermaid para Gantt/GitFlow y render headless opcional vía mmdc. KubeDiagrams→IR y exports estáticos mediante Diagrams están planificados, no disponibles todavía. Draw.io está retirado. Usar para arquitectura, C4, infraestructura, Kubernetes, integración, DFD, STRIDE, secuencias, pipelines y diagramas vivos gobernados con recibo."
 harness-role: diagrams
 harness-phases: "transversal"
-harness-optional-deps: "mmdc, diagrams==0.25.1"
+harness-optional-deps: "mmdc, diagrams==0.25.1, graphviz"
 ---
 
 # Diagramas del arnés (routing híbrido gobernado)
@@ -105,7 +105,12 @@ python diagram_ir.py render   --ir spec/diagrams/x.ir.json --out spec/diagrams/x
 
 Fixtures: `tests/fixtures/diagram-flow.ir.json`, `diagram-sequence.ir.json`, `diagram-context.ir.json`, `diagram-container.ir.json`, `diagram-component.ir.json`, `diagram-capability-map.ir.json`, `diagram-deployment.ir.json`, `diagram-er.ir.json`, `diagram-stakeholder.ir.json`, `diagram-threat-model.ir.json` y `demo-arquitectura-ubicaciones.ir.json`.
 
+## Dependencias internas pineadas (ADR-006)
+
+Graphviz es dependencia interna pineada (v2.35.0): se declara en `harness-optional-deps`, `harness_doctor.py` reporta su presencia y versión en un bloque informativo que **nunca bloquea** el gobierno. Sin Graphviz, validar y renderizar HTML siguen siendo stdlib puro; solo los exports estáticos se degradan. Instalación: `winget install Graphviz.Graphviz` (Windows), `brew install graphviz` (macOS), `apt install graphviz` (Linux). Doble runtime: nativo en CI/máquina del arquitecto para exports gobernados; WASM en el portal (planificado, Fase 3 de la propuesta 02) para exports de conveniencia con marca "BORRADOR".
+
 ## Siguiente incremento planificado
 
-1. **KubeDiagrams→IR `deployment`:** entrada offline de manifiestos/Helm/Kustomize; salida separada del diseño. Lectura de clúster únicamente con opt-in, minimización y sanitización.
-2. **Exports mediante Diagrams:** generación opcional de PNG/SVG/PDF desde el IR gobernado, sin mantener código Python paralelo. Requerirá Graphviz solo para esa exportación.
+1. **Exports mediante Diagrams (Fase 2, propuesta 02):** `diagram_export.py` — codegen IR→Diagrams derivado para D2/D3/D5, ejecución condicionada a Graphviz + `diagrams==0.25.1`, `check` anti-drift por hash del IR.
+2. **Playground IR en el portal (Fase 3, propuesta 02):** `diagram_ir.py` real en Pyodide, paleta de iconos buscable, export WASM client-side, enlaces compartibles.
+3. **KubeDiagrams→IR `deployment` (Fase 4, propuesta 02):** entrada offline de manifiestos/Helm/Kustomize vía `dot_json`; salida separada del diseño. Lectura de clúster únicamente con opt-in, minimización y sanitización.

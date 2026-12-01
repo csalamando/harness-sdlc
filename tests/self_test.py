@@ -188,6 +188,8 @@ check("frontmatter harness-* presente en las skills",
 # El doctor ya no tiene números quemados: lee las expectativas del manifiesto
 doctor_src = open(os.path.join(ORCH, "harness_doctor.py"), encoding="utf-8").read()
 check("harness_doctor consume el manifiesto (load_manifest)", "load_manifest" in doctor_src)
+check("doctor implementa pinned_deps_status (ADR-006: graphviz + diagrams)",
+      "pinned_deps_status" in doctor_src and "graphviz" in doctor_src)
 # Routing derivado (v2.10): las condicionales se auto-excluyen
 code, out = run("manifest_check.py", "--routing", "--sin-ui", "--sin-datos", "--sin-procesos")
 check("routing --sin-datos excluye sdlc-data-engineer",
@@ -1693,6 +1695,37 @@ with tempfile.TemporaryDirectory() as tmp:
           [e.get("resultado") for e in br] == ["ok", "fallo", "ok"], str(br))
     code, out = runbr("--allowed", "src/**", "--root", os.path.join(tmp, "noexiste"))
     check("N11: sin repo git = exit 2 con mensaje claro", code == 2, out)
+
+# ── 10k. ADR-006: dependencias internas pineadas — el doctor reporta, nunca bloquea
+print("\n[10k] ADR-006: graphviz pineado — doctor reporta sin bloquear")
+import harness_doctor as _hd  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    code, out = run("harness_doctor.py", "--project-dir", tmp, cwd=tmp)
+    check("doctor reporta el estado de graphviz (presente o ausente)",
+          "graphviz:" in out and "diagrams:" in out, out[-300:])
+
+_lineas = _hd.pinned_deps_status()
+check("pinned_deps_status reporta graphviz y diagrams",
+      any(l.startswith("graphviz:") for l in _lineas)
+      and any(l.startswith("diagrams:") for l in _lineas), str(_lineas))
+
+# Degradación simulada (determinista en cualquier máquina): dot no resoluble
+import shutil as _sh_mod  # noqa: E402
+_shutil_orig = _sh_mod.which
+try:
+    _sh_mod.which = lambda _cmd: None
+    _lineas_off = _hd.pinned_deps_status()
+finally:
+    _sh_mod.which = _shutil_orig
+check("graphviz AUSENTE = degradado reportado con instrucciones, no fallo",
+      any("AUSENTE" in l and "no lo requieren" in l for l in _lineas_off),
+      str(_lineas_off))
+
+# Nunca bloquea: el bloque pineado es print-only, no alimenta results
+_seg = doctor_src.split("Dependencias internas pineadas", 1)[1][:300]
+check("el bloque de dependencias pineadas no alimenta results (informativo)",
+      "results" not in _seg and "check(" not in _seg, _seg[:120])
 
 # ── 11. Grafo de código derivado (v2.27: code_graph) ─────────────────────────
 print("\n[11] code_graph: vistas derivadas del índice code_intel con tema del portal")

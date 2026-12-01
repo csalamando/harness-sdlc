@@ -7,6 +7,20 @@ Todas las novedades relevantes del arnés se documentan aquí. Formato basado en
 - **MINOR** (2.x.0): skills nuevas, gates nuevos, features retrocompatibles.
 - **PATCH** (2.1.x): correcciones en scripts, plantillas o documentación.
 
+## [2.35.0] - 2026-11-30
+
+**Graphviz como dependencia interna pineada con doble runtime (ADR-006).** Fase 1 de la propuesta 02: Graphviz deja de ser condición evitada y pasa a ser dependencia gobernada con el patrón ya validado (`pin + doctor + degradación`). Habilita las fases siguientes (exports vía Diagrams, playground IR, adaptador KubeDiagrams) sin tocar el gobierno.
+
+### Added
+- **ADR-006**: Graphviz aceptado como dependencia interna pineada. Doble runtime: nativo (binario + `diagrams==0.25.1`) en CI/máquina del arquitecto para exports gobernados con anti-drift; WASM (Graphviz→WebAssembly, asset del portal, planificado Fase 3) para exports de conveniencia con marca "BORRADOR — sin recibo".
+- **`harness_doctor.py` → `pinned_deps_status()`**: bloque informativo "Dependencias internas pineadas" que reporta `graphviz` (versión vía `dot -V`, o ausencia con instrucciones de instalación por SO) y `diagrams` (versión vs pin exigido). **Nunca bloquea**: no suma al conteo de fallos ni cambia el exit code — su ausencia degrada exports, no el gobierno.
+- **`graphviz` declarado** en `harness-optional-deps` de `sdlc-diagrams` (manifiesto regenerado).
+
+### Documentación
+- **ADR-005** enmendado con nota: la regla 5 se precisa — Graphviz ya no se evita, se gobierna; la degradación stdlib para validar/renderizar HTML se conserva íntegra.
+- **`sdlc-diagrams`**: nueva sección "Dependencias internas pineadas (ADR-006)"; el plan de incrementos se reordena según las fases de la propuesta 02 (exports D2/D3/D5 → playground IR → adaptador K8s).
+- **Self-test**: 5 checks nuevos (doctor implementa el bloque pineado, lo reporta funcionalmente, `pinned_deps_status` cubre graphviz y diagrams, ausencia de `dot` = degradado con instrucciones, y el bloque nunca alimenta el conteo de fallos). Suite: **368 checks OK**.
+
 ## [2.34.0] - 2026-11-26
 
 **Routing híbrido de diagramas PLT-01 e iconos autocontenidos.** ADR-005 asigna una fuente única a los ocho diagramas de arquitectura: IR gobernado para D1–D3 y D5–D8, Mermaid `sequenceDiagram` para D4. Python Diagrams aporta iconos sin reemplazar el IR; KubeDiagrams queda definido como futuro adaptador Kubernetes→IR.

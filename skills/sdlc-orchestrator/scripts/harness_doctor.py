@@ -108,6 +108,44 @@ def check(ok_list, label, ok, detail=""):
     ok_list.append(ok)
     print(f"  {'OK ' if ok else 'FALTA'} {label} {detail}")
 
+
+DIAGRAMS_PIN = "0.25.1"
+
+
+def pinned_deps_status():
+    """Estado de las dependencias internas pineadas (ADR-006).
+
+    Informativo: su ausencia degrada capacidades (exports PNG/SVG/PDF, sync de
+    iconos) pero nunca el gobierno — validar y renderizar HTML son stdlib puro.
+    """
+    import shutil as _s
+    import subprocess as _sp
+    out = []
+    dot = _s.which("dot")
+    if not dot:
+        out.append("graphviz: AUSENTE — exports PNG/SVG/PDF omitidos (degradado); "
+                   "validar y renderizar HTML no lo requieren. Instalar: "
+                   "winget install Graphviz.Graphviz (Windows) · brew install graphviz "
+                   "(macOS) · apt install graphviz (Linux)")
+    else:
+        try:
+            r = _sp.run([dot, "-V"], capture_output=True, text=True, timeout=15)
+            m = re.search(r"version ([\w.-]+)", (r.stdout or "") + " " + (r.stderr or ""))
+            out.append(f"graphviz: OK ({m.group(1) if m else 'versión no detectada'})"
+                       " — exports nativos habilitados")
+        except Exception:
+            out.append("graphviz: presente pero `dot -V` falló — revisar la instalación")
+    try:
+        import importlib.metadata as _im
+        dv = _im.version("diagrams")
+        out.append("diagrams: OK (== " + DIAGRAMS_PIN + ")" if dv == DIAGRAMS_PIN
+                   else f"diagrams: VERSIÓN DISTINTA ({dv}) — sync de iconos exige "
+                        f"diagrams=={DIAGRAMS_PIN}")
+    except Exception:
+        out.append(f"diagrams: AUSENTE — iconos solo desde caché con lock vigente; "
+                   f"sync exige diagrams=={DIAGRAMS_PIN}")
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skills-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -166,6 +204,12 @@ def main():
     import shutil as _sh
     print("  Motores de render (opcionales): mmdc=" + ("OK" if _sh.which("mmdc") or _sh.which("npx") else "no")
           + " — sin motor, el render se omite y el fuente .mmd/.ir.json sigue siendo el entregable")
+
+    # Dependencias internas pineadas (ADR-006): se reportan, NUNCA bloquean —
+    # su ausencia degrada capacidades (exports, sync de iconos), no el gobierno.
+    print("  Dependencias internas pineadas (ADR-006, informativo):")
+    for line in pinned_deps_status():
+        print(f"    {line}")
 
     print(f"\nProyecto: {a.project_dir}")
     spec = os.path.join(a.project_dir, "spec")

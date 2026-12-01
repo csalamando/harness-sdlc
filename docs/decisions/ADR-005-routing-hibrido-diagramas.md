@@ -1,7 +1,8 @@
 # ADR-005: Routing híbrido de diagramas — IR, Mermaid, Diagrams y KubeDiagrams
 
 **Estado:** ACEPTADA · **Fecha:** 2026-11-26 · **Risk Tier:** 2  
-**Enmienda:** ADR-003, únicamente sus referencias históricas a coexistencia con Draw.io.
+**Enmienda:** ADR-003, únicamente sus referencias históricas a coexistencia con Draw.io.  
+**Enmendada por:** ADR-006 (v2.35.0) precisa la regla 5 — Graphviz pasa de condición evitada a dependencia interna pineada con doble runtime (nativo para exports gobernados, WASM en el portal); la degradación stdlib para validar y renderizar HTML se conserva íntegra.
 
 ## 1. Problem Statement
 
