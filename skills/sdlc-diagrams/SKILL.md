@@ -100,7 +100,8 @@ python diagram_ir.py render   --ir spec/diagrams/x.ir.json --out spec/diagrams/x
 - `diagram_catalog.py list|route|render|check` — routing D1–D8 y referencia derivada.
 - `diagram_ir.py validate|render|diff|check` — validación, vista interactiva, Before/After y anti-drift.
 - `diagram_icons.py sync|check` — caché autocontenida y verificable de iconos Diagrams.
-- `diagram_export.py codegen|export|check` — exports estáticos PNG/SVG/PDF derivados del IR (D2/D3/D5): codegen Diagrams determinista, ejecución solo con `diagrams==0.25.1` + Graphviz (degradación exit 2), y `check` anti-drift por hash del IR sin dependencias.
+- `diagram_export.py codegen|export|check|dotcodegen` — exports estáticos PNG/SVG/PDF derivados del IR (D2/D3/D5): codegen Diagrams determinista, ejecución solo con `diagrams==0.25.1` + Graphviz (degradación exit 2), y `check` anti-drift por hash del IR sin dependencias. `dotcodegen` deriva DOT stdlib (hulls como `cluster` anidados) — base del export WASM del playground.
+- `diagram_playground.py emit|vendor|check` — playground IR del portal (Fase 3): página con el `diagram_ir.py` real en Pyodide (validación/render en vivo), paleta buscable de iconos cacheados, export SVG/PNG borrador con Graphviz WASM y enlaces `#ir=` sin backend. `vendor` descarga los runtimes pineados (Pyodide v314.0.8 + `@hpcc-js/wasm-graphviz` 1.29.2) a `spec/portal/vendor/` con lock SHA-256; `check` verifica página y vendor. Requiere servir el portal por HTTP (`python -m http.server -d spec/portal`); en `file://` degrada con aviso.
 - `pipeline_diagram.py generate|validate|check` — Mermaid derivado de `.github/workflows/`, con validación de `needs` y ciclos.
 - `diagram_render.py render|engines` — SVG/PNG headless de Mermaid vía `mmdc`, opcional y con degradación elegante.
 
@@ -108,10 +109,10 @@ Fixtures: `tests/fixtures/diagram-flow.ir.json`, `diagram-sequence.ir.json`, `di
 
 ## Dependencias internas pineadas (ADR-006)
 
-Graphviz es dependencia interna pineada (v2.35.0): se declara en `harness-optional-deps`, `harness_doctor.py` reporta su presencia y versión en un bloque informativo que **nunca bloquea** el gobierno. Sin Graphviz, validar y renderizar HTML siguen siendo stdlib puro; solo los exports estáticos se degradan. Instalación: `winget install Graphviz.Graphviz` (Windows), `brew install graphviz` (macOS), `apt install graphviz` (Linux). Doble runtime: nativo en CI/máquina del arquitecto para exports gobernados; WASM en el portal (planificado, Fase 3 de la propuesta 02) para exports de conveniencia con marca "BORRADOR".
+Graphviz es dependencia interna pineada (v2.35.0): se declara en `harness-optional-deps`, `harness_doctor.py` reporta su presencia y versión en un bloque informativo que **nunca bloquea** el gobierno. Sin Graphviz, validar y renderizar HTML siguen siendo stdlib puro; solo los exports estáticos se degradan. Instalación: `winget install Graphviz.Graphviz` (Windows), `brew install graphviz` (macOS), `apt install graphviz` (Linux). Doble runtime: nativo en CI/máquina del arquitecto para exports gobernados; WASM en el portal (v2.37.0, playground IR) para exports de conveniencia con marca "BORRADOR".
 
 ## Siguiente incremento planificado
 
 1. ~~Exports mediante Diagrams (Fase 2)~~ ✅ implementado en v2.36.0 (`diagram_export.py`).
-2. **Playground IR en el portal (Fase 3, propuesta 02):** `diagram_ir.py` real en Pyodide, paleta de iconos buscable, export WASM client-side, enlaces compartibles.
+2. ~~Playground IR en el portal (Fase 3)~~ ✅ implementado en v2.37.0 (`diagram_playground.py`).
 3. **KubeDiagrams→IR `deployment` (Fase 4, propuesta 02):** entrada offline de manifiestos/Helm/Kustomize vía `dot_json`; salida separada del diseño. Lectura de clúster únicamente con opt-in, minimización y sanitización.

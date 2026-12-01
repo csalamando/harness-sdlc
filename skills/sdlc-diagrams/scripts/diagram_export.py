@@ -23,7 +23,6 @@ import importlib.metadata
 import json
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -93,6 +92,72 @@ def node_class(node):
 
 def _j(value):
     return json.dumps(value, ensure_ascii=False)
+
+
+def _dot_esc(value):
+    """Escapa una cadena para DOT (comillas, barras y saltos de línea)."""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def dot_source(ir, stem="diagrama"):
+    """Deriva DOT (Graphviz) desde el IR: stdlib puro, determinista.
+
+    Sirve al runtime nativo (`dot` CLI) y al WASM del playground (Fase 3).
+    Nodos como cajas etiquetadas; hulls/anidados como subgraph cluster_* con su
+    color; aristas etiquetadas. Los iconos no se incrustan (vista de export).
+    """
+    nodos = ir.get("nodos", [])
+    aristas = ir.get("aristas", [])
+    grupos = ir.get("grupos", {}) or {}
+    anidados = ir.get("anidados", {}) or {}
+
+    lines = ["digraph G {",
+             '  graph [rankdir=LR, bgcolor="transparent", fontname="Segoe UI",'
+             ' labelloc="b", labeljust="c", fontsize=14,'
+             f' label="{_dot_esc(ir.get("titulo", stem))}"];',
+             '  node [shape=box, style="rounded,filled", fillcolor="#ffffff",'
+             ' fontname="Segoe UI", fontsize=12, color="#64748b"];',
+             '  edge [fontname="Segoe UI", fontsize=10, color="#475569"];']
+
+    por_grupo = {}
+    for n in nodos:
+        por_grupo.setdefault(n.get("grupo"), []).append(n)
+    hijos = {}
+    for hijo, padre in anidados.items():
+        hijos.setdefault(padre, []).append(hijo)
+
+    def node_line(n, ind):
+        label = n.get("titulo", n["id"])
+        if n.get("sub"):
+            label = f"{label}\\n{n['sub']}"
+        lines.append(f'{ind}{sanitize_var(n["id"])} [label="{_dot_esc(label)}"];')
+
+    contador = [0]
+
+    def emit_hull(hull, ind):
+        contador[0] += 1
+        color = grupos.get(hull)
+        cattr = f'\n{ind}  color="{color}"; pencolor="{color}";' if color else ""
+        lines.append(f'{ind}subgraph cluster_{contador[0]} {{')
+        lines.append(f'{ind}  label="{_dot_esc(hull)}";')
+        lines.append(f'{ind}  style="rounded,filled"; fillcolor="#00000008";'
+                     f' fontname="Segoe UI"; fontsize=13;{cattr}')
+        for n in por_grupo.get(hull, []):
+            node_line(n, ind + "  ")
+        for hijo in hijos.get(hull, []):
+            emit_hull(hijo, ind + "  ")
+        lines.append(f"{ind}}}")
+
+    for n in por_grupo.get(None, []):
+        node_line(n, "  ")
+    for hull in grupos:
+        if hull not in anidados:  # raíces; los hijos se emiten anidados
+            emit_hull(hull, "  ")
+    for a in aristas:
+        lines.append(f'  {sanitize_var(a["desde"])} -> {sanitize_var(a["hasta"])}'
+                     f' [label="{_dot_esc(a.get("label", ""))}"];')
+    lines.append("}")
+    return "\n".join(lines) + "\n"
 
 
 def codegen(ir, ir_name, stem, formatos):
@@ -233,6 +298,7 @@ def cmd_export(ir_path, out=None, formatos=("png", "svg", "pdf")):
     script = out_dir / f"{stem}.export.py"
     script.write_text(codegen(ir, ir_path.name, stem, formatos),
                       encoding="utf-8", newline="\n")
+    import subprocess  # perezoso: ausente en runtimes WASM (playground Pyodide)
     proc = subprocess.run([sys.executable, str(script)], cwd=out_dir,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace")
@@ -306,14 +372,26 @@ def cmd_check(ir_path, out=None):
     return 0
 
 
+def cmd_dotcodegen(ir_path, out=None):
+    """Escribe el DOT derivado del IR (stdlib puro; alimenta dot CLI y WASM)."""
+    ir_path = Path(ir_path).resolve()
+    ir = _load_valid(ir_path)
+    out_dir = exports_dir(ir_path, out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dot_file = out_dir / f"{ir_stem(ir_path)}.dot"
+    dot_file.write_text(dot_source(ir, ir_stem(ir_path)), encoding="utf-8", newline="\n")
+    print(f"OK: DOT derivado en {dot_file} (vista derivada; renderizar con dot o WASM)")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Exports estáticos derivados del IR vía Diagrams")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("export", "codegen", "check"):
+    for name in ("export", "codegen", "check", "dotcodegen"):
         p = sub.add_parser(name)
         p.add_argument("--ir", required=True)
         p.add_argument("--out", default=None)
-        if name != "check":
+        if name in ("export", "codegen"):
             p.add_argument("--formatos", default="png,svg,pdf",
                            help="lista separada por comas (png,svg,pdf,jpg,dot)")
     args = parser.parse_args(argv)
@@ -328,6 +406,8 @@ def main(argv=None):
             return cmd_export(args.ir, args.out, formatos)
         if args.cmd == "codegen":
             return cmd_codegen(args.ir, args.out, formatos)
+        if args.cmd == "dotcodegen":
+            return cmd_dotcodegen(args.ir, args.out)
         return cmd_check(args.ir, args.out)
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

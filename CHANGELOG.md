@@ -7,6 +7,28 @@ Todas las novedades relevantes del arnés se documentan aquí. Formato basado en
 - **MINOR** (2.x.0): skills nuevas, gates nuevos, features retrocompatibles.
 - **PATCH** (2.1.x): correcciones en scripts, plantillas o documentación.
 
+## [2.37.0] - 2026-11-30
+
+**Playground IR en el portal del arnés (Fase 3, propuesta 02).** `diagram_playground.py` emite una página del portal donde el `diagram_ir.py` **real** corre en Pyodide (Python 3.14 WASM): validación y render en vivo del IR editado, paleta buscable de los iconos cacheados del proyecto, export SVG/PNG client-side con Graphviz WASM y enlaces compartibles sin backend — complemento del portal, sin ceder gobierno: los exports llevan marca "BORRADOR — sin recibo" y la vista gobernada sigue derivándose del IR con su cadena de auditoría.
+
+### Added
+- **`diagram_playground.py emit|vendor|check`** (sdlc-diagrams):
+  - `emit`: genera `spec/portal/paginas/playground.html` determinista (mismo harness + mismos iconos ⇒ mismo HTML) y la registra en el portal (`playground`, categoría Arquitectura). La página embebe el **source real** de `diagram_ir.py`/`diagram_export.py` (derivación en emit, nunca copia a mano) y los iconos de `spec/diagrams/icons/` como base64 (paleta + render con iconos).
+  - `vendor`: descarga los runtimes pineados a `spec/portal/vendor/` — Pyodide v314.0.8 (6 archivos, ~14 MB) y `@hpcc-js/wasm-graphviz` 1.29.2 — con lock SHA-256 por asset (mismo patrón que `diagram_icons.py`: dependencia interna vendorizada, ADR-006). Idempotente: re-corre sin descargar lo vigente.
+  - `check`: anti-drift doble — página regenerada == página en disco; hashes del vendor contra su lock. Vendor ausente = OK (capacidad opcional); byte alterado = exit 1 DRIFT.
+- **`diagram_export.py dotcodegen`**: deriva DOT stdlib determinista desde el IR (hulls/`anidados` como `subgraph cluster` anidados con su color, aristas etiquetadas) — base del export WASM del playground y útil para inspección/difusión con Graphviz nativo.
+- **Página playground**: editor JSON con validación en vivo (errores de `validate_ir` + `icon_errors`), render en iframe con el mismo HTML gobernado, paleta de iconos con filtro (click = copiar ID canónico), `#ir=` base64url para compartir sin backend, export SVG/PNG con marca de agua BORRADOR, y **degradación con aviso** en `file://` o sin vendor (el portal sigue file://-first; solo el playground exige `python -m http.server`).
+
+### Fixed
+- **`diagram_ir.py`**: fallback de `design_tokens` robusto fuera del árbol del arnés — en runtimes embebidos (FS virtual de Pyodide) la ruta relativa podía lanzar `IndexError` y romper el módulo; además el fallback embebido incorpora `diagram-ir-default` (color de grupos sin color), que faltaba y rompía el render sin tokens. `diagram_export.py` importa `subprocess` de forma perezosa (ausente en WASM).
+
+### Self-test
+- **13 checks nuevos** (sección 9c4): emit con source real embebido y runtime pineado, marca BORRADOR/aviso file:///registro, check OK tras emit, DRIFT por página editada a mano, iconos embebidos base64, bootstrap Pyodide validando/renderizando/derivando DOT con los módulos reales, vendor simulado con lock SHA-256, check íntegro y DRIFT por byte alterado, dotcodegen con hulls anidados y determinismo. Suite: **393 checks OK** (394 con Graphviz presente).
+
+### Documentación
+- **`sdlc-diagrams`**: `diagram_playground.py` y `dotcodegen` documentados; Fase 3 marcada como implementada; el plan continúa con Fase 4 (adaptador KubeDiagrams).
+- **Propuesta 02**: Fase 3 ✅, versión 1.3.
+
 ## [2.36.0] - 2026-11-30
 
 **Exports estáticos PNG/SVG/PDF derivados del IR vía Diagrams (Fase 2, propuesta 02).** `diagram_export.py` convierte el IR gobernado de D2/D3/D5 en un script Diagrams generado — nunca mantenido a mano — y lo ejecuta solo con las dependencias pineadas presentes (ADR-006). El IR sigue siendo la única fuente; los exports son vistas con anti-drift por hash.

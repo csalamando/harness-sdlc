@@ -37,12 +37,14 @@ VERSION = "1.5.0"
 try:
     import design_tokens as _dt
 except ImportError:
-    _dt_dir = Path(__file__).resolve().parents[2] / "sdlc-orchestrator" / "scripts"
-    if _dt_dir.is_dir():
-        sys.path.insert(0, str(_dt_dir))
     try:
+        # Fuera del árbol del arnés (p. ej. FS virtual de Pyodide, /pg) la ruta
+        # relativa puede no existir — se cae al fallback embebido igualmente.
+        _dt_dir = Path(__file__).resolve().parents[2] / "sdlc-orchestrator" / "scripts"
+        if _dt_dir.is_dir():
+            sys.path.insert(0, str(_dt_dir))
         import design_tokens as _dt
-    except ImportError:
+    except Exception:
         _dt = None
 
 _DV_FALLBACK = {
@@ -63,6 +65,7 @@ _DV_FALLBACK = {
     "diagram-ir-trust": "#fb7185",
     "diagram-ir-trust-soft": "#f9a8d4",
     "diagram-ir-link": "#38bdf8",
+    "diagram-ir-default": "#94a3b8",
 }
 
 

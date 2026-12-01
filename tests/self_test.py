@@ -769,6 +769,105 @@ live_text = "\n".join(open(p, encoding="utf-8").read() for p in live_docs)
 check("documentación viva sin instrucciones de Draw.io/IaC retirados",
       not any(s in live_text for s in ("MCP oficial de draw.io", "iac_to_diagram.py", "despliegue.drawio")))
 
+# ── 9c4. Playground IR en el portal (ADR-006 Fase 3, v2.37) ──────────────────
+print("\n[9c4] diagram_playground: página determinista, vendor pineado y anti-drift")
+PLAY_SCRIPT = os.path.join(DIAG_SCRIPTS, "diagram_playground.py")
+import diagram_playground
+
+with tempfile.TemporaryDirectory() as tmp:
+    spec = os.path.join(tmp, "spec")
+    os.makedirs(spec)
+    code, out = rundiag(PLAY_SCRIPT, "emit", "--spec", spec)
+    pagina = os.path.join(spec, "portal", "paginas", "playground.html")
+    html_pg = open(pagina, encoding="utf-8").read() if os.path.isfile(pagina) else ""
+    check("playground emit: página con source real embebido y runtime pineado",
+          code == 0 and "def render(ir):" in html_pg and "def dot_source(" in html_pg
+          and "../vendor/pyodide/" in html_pg and "../vendor/graphviz/index.js" in html_pg,
+          out)
+    check("playground emit: marca BORRADOR, aviso file:// y registro en portal",
+          "BORRADOR" in html_pg and "file://" in html_pg
+          and "'playground'" in out and "1 items" in out, out)
+    code, out = rundiag(PLAY_SCRIPT, "check", "--spec", spec)
+    check("playground check: recién emitida = OK (sin drift, vendor opcional)",
+          code == 0 and "sin drift" in out and "capacidad opcional" in out, out)
+    with open(pagina, "a", encoding="utf-8") as f:
+        f.write("\n<!-- edición manual -->\n")
+    code, out = rundiag(PLAY_SCRIPT, "check", "--spec", spec)
+    check("playground check: página editada a mano = DRIFT (exit 1)",
+          code == 1 and "DRIFT" in out, out)
+
+with tempfile.TemporaryDirectory() as tmp:
+    spec = os.path.join(tmp, "spec")
+    os.makedirs(spec)
+    # Iconos cacheados → embebidos en la página (paleta + render con iconos)
+    icons_dir = os.path.join(spec, "diagrams", "icons", "aws", "compute")
+    os.makedirs(icons_dir)
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+    open(os.path.join(icons_dir, "ec2.png"), "wb").write(png)
+    html_pg = diagram_playground.build_page(spec)
+    check("playground emit: iconos del proyecto embebidos como base64",
+          '"aws.compute.ec2"' in html_pg
+          and base64.b64encode(png).decode("ascii") in html_pg)
+
+    # Bootstrap Pyodide: corre tal cual con los módulos reales (nativo = mismo código)
+    ns = {}
+    exec(diagram_playground.BOOT_PY, ns)
+    ej = json.dumps(diagram_playground.EJEMPLO_IR, ensure_ascii=False)
+    check("playground bootstrap: ejemplo valida limpio con diagram_ir real",
+          json.loads(ns["pg_validate"](ej)) == [])
+    check("playground bootstrap: render y DOT derivan del IR",
+          "<svg" in ns["pg_render"](ej)
+          and ns["pg_dot"](ej).count("subgraph cluster") == 2)
+    mal = json.dumps({"titulo": "X",
+                      "nodos": [{"id": "a", "titulo": "A", "tipo": "nope"}],
+                      "aristas": []}, ensure_ascii=False)
+    errs = json.loads(ns["pg_validate"](mal))
+    check("playground bootstrap: validación reporta errores del IR",
+          any("tipo desconocido" in e for e in errs), str(errs))
+
+    # Vendor con descarga simulada: lock SHA-256 y check íntegro (patrón diagram_icons)
+    ecode = diagram_playground.cmd_emit(spec)
+    real_fetch = diagram_playground.fetch_bytes
+    diagram_playground.fetch_bytes = lambda url: b"asset:" + url.encode("utf-8")
+    try:
+        vcode = diagram_playground.cmd_vendor(spec)
+    finally:
+        diagram_playground.fetch_bytes = real_fetch
+    lock_pg = json.load(open(os.path.join(spec, "portal", "vendor", "lock.json"),
+                             encoding="utf-8"))
+    esperado = hashlib.sha256(
+        b"asset:" + diagram_playground.VENDOR_ASSETS["pyodide/pyodide.js"].encode("utf-8")
+    ).hexdigest()
+    check("playground vendor: 6 assets pineados con lock SHA-256",
+          ecode == 0 and vcode == 0 and len(lock_pg.get("assets", {})) == 6
+          and lock_pg["assets"]["pyodide/pyodide.js"]["sha256"] == esperado
+          and lock_pg.get("pyodide_version") == diagram_playground.PYODIDE_VERSION)
+    code, out = rundiag(PLAY_SCRIPT, "check", "--spec", spec)
+    check("playground check: vendor íntegro contra su lock",
+          code == 0 and "vendor íntegro" in out, out)
+    wasm = os.path.join(spec, "portal", "vendor", "pyodide", "pyodide.asm.wasm")
+    with open(wasm, "ab") as f:
+        f.write(b"alterado")
+    code, out = rundiag(PLAY_SCRIPT, "check", "--spec", spec)
+    check("playground check: byte alterado del runtime = DRIFT (exit 1)",
+          code == 1 and "SHA-256" in out, out)
+
+# dotcodegen: DOT stdlib determinista con hulls anidados (base del export WASM)
+with tempfile.TemporaryDirectory() as tmp:
+    fixture_dep = os.path.join(ROOT, "tests", "fixtures", "diagram-deployment.ir.json")
+    code, out = rundiag(EXPORT_SCRIPT, "dotcodegen", "--ir", fixture_dep, "--out", tmp)
+    dot1 = open(os.path.join(tmp, "diagram-deployment.dot"), encoding="utf-8").read() \
+        if code == 0 else ""
+    bis = os.path.join(tmp, "bis")
+    code2, _ = rundiag(EXPORT_SCRIPT, "dotcodegen", "--ir", fixture_dep, "--out", bis)
+    dot2 = open(os.path.join(bis, "diagram-deployment.dot"), encoding="utf-8").read() \
+        if code2 == 0 else ""
+    check("dotcodegen: hulls anidados como cluster DOT y aristas etiquetadas",
+          code == 0 and dot1.count("subgraph cluster") == 4
+          and 'label="SQL (TLS)"' in dot1, out)
+    check("dotcodegen: determinista (mismo IR → mismo DOT)", code2 == 0 and dot1 == dot2)
+
 # ── 9d. mdview: visor Markdown de la spec dentro del portal (v2.18/2.20) ─────
 print("\n[9d] mdview.py (docs Markdown → páginas del portal)")
 MDV = os.path.join(ORCH, "mdview.py")
