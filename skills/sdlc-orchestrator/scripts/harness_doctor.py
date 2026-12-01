@@ -110,6 +110,7 @@ def check(ok_list, label, ok, detail=""):
 
 
 DIAGRAMS_PIN = "0.25.1"
+KUBEDIAGRAMS_PIN = "0.9.0"
 
 
 def pinned_deps_status():
@@ -144,6 +145,16 @@ def pinned_deps_status():
     except Exception:
         out.append(f"diagrams: AUSENTE — iconos solo desde caché con lock vigente; "
                    f"sync exige diagrams=={DIAGRAMS_PIN}")
+    try:
+        import importlib.metadata as _im
+        kv = _im.version("kubediagrams")
+        out.append("kubediagrams: OK (== " + KUBEDIAGRAMS_PIN + ")" if kv == KUBEDIAGRAMS_PIN
+                   else f"kubediagrams: VERSIÓN DISTINTA ({kv}) — la importación K8s→IR "
+                        f"exige kubediagrams=={KUBEDIAGRAMS_PIN}")
+    except Exception:
+        out.append(f"kubediagrams: AUSENTE — importación K8s→IR omitida (degradado); "
+                   f"el resto del gobierno no lo requiere. Instalar: "
+                   f"pip install kubediagrams=={KUBEDIAGRAMS_PIN}")
     return out
 
 def main():

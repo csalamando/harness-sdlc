@@ -7,6 +7,27 @@ Todas las novedades relevantes del arnés se documentan aquí. Formato basado en
 - **MINOR** (2.x.0): skills nuevas, gates nuevos, features retrocompatibles.
 - **PATCH** (2.1.x): correcciones en scripts, plantillas o documentación.
 
+## [2.38.0] - 2026-12-01
+
+**KubeDiagrams como adaptador de entrada K8s→IR (Fase 4, propuesta 02).** `k8s_import.py` convierte manifiestos/kustomize/Helm — offline primero, ADR-005 regla 6 — en un IR `deployment` **observado**: recursos → nodos con iconos `k8s.*` canónicos, namespaces/aplicaciones → hulls anidados, relaciones → aristas etiquetadas. El IR sale separado del IR de diseño, marcado con su procedencia, y el diff diseño-vs-observado se vuelve insumo verificable de revisión arquitectónica.
+
+### Added
+- **`k8s_import.py import|transform`** (sdlc-diagrams):
+  - `import --fuente FILE|DIR`: corre `kube-diagrams -f dot_json` sobre manifiestos/kustomize/Helm y transforma el grafo a IR gobernado. Exige `kubediagrams==0.9.0` + Graphviz; sin dependencias → exit 2 DEGRADADO con instrucciones (incluida la adaptación Windows: KubeDiagrams 0.9.0 instala su config en `bin/` pero la busca junto al script).
+  - `transform --dot-json FILE`: stdlib puro sobre un `.dot_json` ya generado (CI sin la herramienta).
+  - Traducción: clusters `Namespace:`/`Application:` → hulls `grupos` con `anidados`; recursos → nodos con `icono` canónico (mapa kind→`k8s.*` verificado por introspección), `tipo` semántico IR y `ubicacion` = namespace; aristas con etiqueta derivada (xlabel DOT o clave hoja del spec path, determinista). El IR resultante pasa `validate_ir` como `deployment` gobernado.
+  - **Sello de observado**: `origen: {naturaleza: observado, herramienta, fuente exacta, generado}` — nunca sobrescribe el IR de diseño.
+  - **Contrato pineado**: fixture dorado `tests/fixtures/k8s-app.dot_json` (generado con KubeDiagrams 0.9.0 real, `image` elidido por tamaño) + IR dorado; la suite falla ruidosamente si el esquema cambia al actualizar.
+- **`harness_doctor.py`**: `pinned_deps_status()` reporta también `kubediagrams` (versión vs pin 0.9.0) — informativo, nunca bloquea.
+- **`kubediagrams==0.9.0`** declarado en `harness-optional-deps` de `sdlc-diagrams` (manifiesto regenerado).
+
+### Self-test
+- **7 checks nuevos** (sección 9c5): fixture dorado dot_json→IR idéntico, hulls anidados + iconos canónicos + ubicaciones, IR dorado pasa `validate_ir`, aristas siempre etiquetadas, dot_json fuera de contrato = exit 1 claro, import real condicional (IR idéntico al dorado + sello observado + diseño intacto) y degradación exit 2 sin dependencias. Suite: **400 checks OK** (con kubediagrams+Graphviz presentes; 399 sin el import real).
+
+### Documentación
+- **`sdlc-diagrams`**: `k8s_import.py` documentado con la adaptación Windows; Fase 4 marcada como implementada.
+- **Propuesta 02**: versión 1.4 — las 4 fases offline completadas; clúster vivo queda como fase posterior opt-in con sanitización.
+
 ## [2.37.0] - 2026-11-30
 
 **Playground IR en el portal del arnés (Fase 3, propuesta 02).** `diagram_playground.py` emite una página del portal donde el `diagram_ir.py` **real** corre en Pyodide (Python 3.14 WASM): validación y render en vivo del IR editado, paleta buscable de los iconos cacheados del proyecto, export SVG/PNG client-side con Graphviz WASM y enlaces compartibles sin backend — complemento del portal, sin ceder gobierno: los exports llevan marca "BORRADOR — sin recibo" y la vista gobernada sigue derivándose del IR con su cadena de auditoría.

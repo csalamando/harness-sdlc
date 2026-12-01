@@ -1,0 +1,54 @@
+{
+  "kind": "flow",
+  "tipo": "deployment",
+  "titulo": "K8s observado — k8s-app.yaml",
+  "bandas": "hulls",
+  "grupos": {
+    "Application: api-pedidos": "#a78bfa",
+    "Namespace: tienda": "#60a5fa"
+  },
+  "nodos": [
+    {
+      "id": "deployment-api-pedidos",
+      "titulo": "api-pedidos",
+      "sub": "Deployment",
+      "tipo": "service",
+      "ubicacion": "tienda",
+      "grupo": "Application: api-pedidos",
+      "icono": "k8s.compute.deploy"
+    },
+    {
+      "id": "ingress-api-pedidos",
+      "titulo": "api-pedidos",
+      "sub": "Ingress",
+      "tipo": "edge",
+      "ubicacion": "tienda",
+      "grupo": "Namespace: tienda",
+      "icono": "k8s.network.ing"
+    },
+    {
+      "id": "service-api-pedidos",
+      "titulo": "api-pedidos",
+      "sub": "Service",
+      "tipo": "edge",
+      "ubicacion": "tienda",
+      "grupo": "Namespace: tienda",
+      "icono": "k8s.network.svc"
+    }
+  ],
+  "aristas": [
+    {
+      "desde": "service-api-pedidos",
+      "hasta": "deployment-api-pedidos",
+      "label": "80->8080/TCP"
+    },
+    {
+      "desde": "ingress-api-pedidos",
+      "hasta": "service-api-pedidos",
+      "label": "service"
+    }
+  ],
+  "anidados": {
+    "Application: api-pedidos": "Namespace: tienda"
+  }
+}

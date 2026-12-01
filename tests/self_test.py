@@ -868,6 +868,66 @@ with tempfile.TemporaryDirectory() as tmp:
           and 'label="SQL (TLS)"' in dot1, out)
     check("dotcodegen: determinista (mismo IR → mismo DOT)", code2 == 0 and dot1 == dot2)
 
+# ── 9c5. KubeDiagrams→IR observado (ADR-005/006 Fase 4, v2.38) ───────────────
+print("\n[9c5] k8s_import: adaptador de entrada K8s con contrato dot_json pineado")
+K8S_SCRIPT = os.path.join(DIAG_SCRIPTS, "k8s_import.py")
+import k8s_import
+import diagram_ir  # noqa: E402  (ya en sys.path desde 9c2)
+
+FIX_DOT = os.path.join(ROOT, "tests", "fixtures", "k8s-app.dot_json")
+FIX_IR = os.path.join(ROOT, "tests", "fixtures", "k8s-app.observado.ir.json")
+FIX_YAML = os.path.join(ROOT, "tests", "fixtures", "k8s-app.yaml")
+
+# Contrato pineado: el fixture dorado se transforma exactamente al IR dorado
+_dot = json.load(open(FIX_DOT, encoding="utf-8"))
+_golden = json.load(open(FIX_IR, encoding="utf-8"))
+_transformado = k8s_import.transform(_dot, titulo="K8s observado — k8s-app.yaml")
+check("k8s transform: fixture dorado dot_json → IR dorado (contrato estable)",
+      _transformado == _golden)
+check("k8s transform: hulls Namespace/Application anidados e iconos canónicos",
+      _golden.get("anidados") == {"Application: api-pedidos": "Namespace: tienda"}
+      and {n.get("icono") for n in _golden["nodos"]}
+          == {"k8s.compute.deploy", "k8s.network.ing", "k8s.network.svc"}
+      and all(n.get("ubicacion") == "tienda" for n in _golden["nodos"]))
+_errores_golden = diagram_ir.validate_ir({**_golden, "_base_dir": "."})
+check("k8s IR observado pasa validate_ir (deployment gobernado)",
+      _errores_golden == [], str(_errores_golden))
+check("k8s transform: toda arista etiquetada aunque el DOT no traiga xlabel",
+      all(a.get("label") for a in _golden["aristas"]))
+
+with tempfile.TemporaryDirectory() as tmp:
+    # Contrato roto: dot_json sin 'objects' → error claro (exit 1), nunca traceback
+    mal = os.path.join(tmp, "malo.dot_json")
+    json.dump({"name": "g"}, open(mal, "w", encoding="utf-8"))
+    code, out = rundiag(K8S_SCRIPT, "transform", "--dot-json", mal)
+    check("k8s transform: dot_json fuera de contrato = exit 1 con mensaje claro",
+          code == 1 and "contrato dot_json" in out and "Traceback" not in out, out)
+    # Import real condicional (misma máquina con kubediagrams + Graphviz pineados)
+    import importlib.metadata as _im_k
+    import shutil as _sh_k
+    try:
+        _kd_presente = _im_k.version("kubediagrams") == k8s_import.KUBEDIAGRAMS_PIN
+    except _im_k.PackageNotFoundError:
+        _kd_presente = False
+    if _kd_presente and _sh_k.which("dot"):
+        salida = os.path.join(tmp, "obs.ir.json")
+        code, out = rundiag(K8S_SCRIPT, "import", "--fuente", FIX_YAML, "--out", salida)
+        ir_obs = json.load(open(salida, encoding="utf-8")) if code == 0 else {}
+        origen = ir_obs.get("origen", {})
+        cuerpo = {k: v for k, v in ir_obs.items() if k != "origen"}
+        check("k8s import real: IR idéntico al dorado + sello observado con fuente",
+              code == 0 and cuerpo == _golden
+              and origen.get("naturaleza") == "observado"
+              and "k8s-app.yaml" in origen.get("fuente", "")
+              and "KubeDiagrams" in origen.get("herramienta", ""), out)
+        check("k8s import real: el IR de diseño NO se toca (salida separada)",
+              code == 0 and os.path.isfile(FIX_YAML)
+              and salida != FIX_IR)
+    else:
+        code, out = rundiag(K8S_SCRIPT, "import", "--fuente", FIX_YAML)
+        check("k8s import sin kubediagrams/Graphviz = DEGRADADO (exit 2), nunca traceback",
+              code == 2 and "DEGRADADO" in out and "Traceback" not in out, out)
+
 # ── 9d. mdview: visor Markdown de la spec dentro del portal (v2.18/2.20) ─────
 print("\n[9d] mdview.py (docs Markdown → páginas del portal)")
 MDV = os.path.join(ORCH, "mdview.py")
@@ -1903,9 +1963,10 @@ with tempfile.TemporaryDirectory() as tmp:
           "graphviz:" in out and "diagrams:" in out, out[-300:])
 
 _lineas = _hd.pinned_deps_status()
-check("pinned_deps_status reporta graphviz y diagrams",
+check("pinned_deps_status reporta graphviz, diagrams y kubediagrams",
       any(l.startswith("graphviz:") for l in _lineas)
-      and any(l.startswith("diagrams:") for l in _lineas), str(_lineas))
+      and any(l.startswith("diagrams:") for l in _lineas)
+      and any(l.startswith("kubediagrams:") for l in _lineas), str(_lineas))
 
 # Degradación simulada (determinista en cualquier máquina): dot no resoluble
 import shutil as _sh_mod  # noqa: E402
