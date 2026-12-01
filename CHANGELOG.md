@@ -7,6 +7,22 @@ Todas las novedades relevantes del arnés se documentan aquí. Formato basado en
 - **MINOR** (2.x.0): skills nuevas, gates nuevos, features retrocompatibles.
 - **PATCH** (2.1.x): correcciones en scripts, plantillas o documentación.
 
+## [2.36.0] - 2026-11-30
+
+**Exports estáticos PNG/SVG/PDF derivados del IR vía Diagrams (Fase 2, propuesta 02).** `diagram_export.py` convierte el IR gobernado de D2/D3/D5 en un script Diagrams generado — nunca mantenido a mano — y lo ejecuta solo con las dependencias pineadas presentes (ADR-006). El IR sigue siendo la única fuente; los exports son vistas con anti-drift por hash.
+
+### Added
+- **`diagram_export.py codegen|export|check`** (sdlc-diagrams):
+  - `codegen`: genera el script Diagrams derivado — nodos con `icono` canónico resueltos a clases por introspección (alias incluidos: `aws.compute.ec2`→`EC2`, `k8s.compute.deploy`→`Deploy`), nodos sin icono como `generic.blank.Blank`, hulls y `anidados` → `Cluster` anidados con su color, aristas → `Edge` etiquetadas. Determinista: mismo IR → mismo script.
+  - `export`: ejecuta el script solo si `diagrams==0.25.1` **y** Graphviz (`dot`) están presentes; multi-formato en una corrida (`--formatos png,svg,pdf`); escribe lock `exports/index.json` con hash del IR y SHA-256 por archivo. Sin dependencias → exit 2 DEGRADADO con instrucciones, nunca traceback.
+  - `check`: anti-drift stdlib puro — sin exports previos pasa (capacidad opcional); IR modificado sin re-exportar, archivo alterado o faltante → exit 1 DRIFT. No requiere Diagrams ni Graphviz.
+  - Solo tipos `container` (D2), `deployment` (D3) e `integration` (D5); los demás conservan el HTML interactivo como vista gobernada.
+- **Self-test**: 10 checks nuevos (codegen con hulls anidados y colores, determinismo, resolución de clase con resolver simulado, rechazo de tipos fuera de D2/D3/D5, check opcional/vigente/drift por PNG alterado/drift por IR tocado, degradación exit 2 sin dependencias; export real condicional cuando Graphviz+diagrams están presentes). Suite: **379 checks OK** (380 con Graphviz presente: se ejercita el export real con archivos y lock).
+
+### Documentación
+- **`sdlc-diagrams`**: `diagram_export.py` documentado; Fase 2 marcada como implementada; el plan continúa con Fase 3 (playground IR) y Fase 4 (adaptador KubeDiagrams).
+- **Propuesta 02**: Fase 2 ✅.
+
 ## [2.35.0] - 2026-11-30
 
 **Graphviz como dependencia interna pineada con doble runtime (ADR-006).** Fase 1 de la propuesta 02: Graphviz deja de ser condición evitada y pasa a ser dependencia gobernada con el patrón ya validado (`pin + doctor + degradación`). Habilita las fases siguientes (exports vía Diagrams, playground IR, adaptador KubeDiagrams) sin tocar el gobierno.

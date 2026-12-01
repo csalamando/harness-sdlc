@@ -100,6 +100,7 @@ python diagram_ir.py render   --ir spec/diagrams/x.ir.json --out spec/diagrams/x
 - `diagram_catalog.py list|route|render|check` — routing D1–D8 y referencia derivada.
 - `diagram_ir.py validate|render|diff|check` — validación, vista interactiva, Before/After y anti-drift.
 - `diagram_icons.py sync|check` — caché autocontenida y verificable de iconos Diagrams.
+- `diagram_export.py codegen|export|check` — exports estáticos PNG/SVG/PDF derivados del IR (D2/D3/D5): codegen Diagrams determinista, ejecución solo con `diagrams==0.25.1` + Graphviz (degradación exit 2), y `check` anti-drift por hash del IR sin dependencias.
 - `pipeline_diagram.py generate|validate|check` — Mermaid derivado de `.github/workflows/`, con validación de `needs` y ciclos.
 - `diagram_render.py render|engines` — SVG/PNG headless de Mermaid vía `mmdc`, opcional y con degradación elegante.
 
@@ -111,6 +112,6 @@ Graphviz es dependencia interna pineada (v2.35.0): se declara en `harness-option
 
 ## Siguiente incremento planificado
 
-1. **Exports mediante Diagrams (Fase 2, propuesta 02):** `diagram_export.py` — codegen IR→Diagrams derivado para D2/D3/D5, ejecución condicionada a Graphviz + `diagrams==0.25.1`, `check` anti-drift por hash del IR.
+1. ~~Exports mediante Diagrams (Fase 2)~~ ✅ implementado en v2.36.0 (`diagram_export.py`).
 2. **Playground IR en el portal (Fase 3, propuesta 02):** `diagram_ir.py` real en Pyodide, paleta de iconos buscable, export WASM client-side, enlaces compartibles.
 3. **KubeDiagrams→IR `deployment` (Fase 4, propuesta 02):** entrada offline de manifiestos/Helm/Kustomize vía `dot_json`; salida separada del diseño. Lectura de clúster únicamente con opt-in, minimización y sanitización.

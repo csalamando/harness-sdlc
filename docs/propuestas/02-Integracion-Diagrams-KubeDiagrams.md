@@ -1,6 +1,6 @@
 # Integración profunda de Diagrams y KubeDiagrams con el arnés
 
-> Propuesta 02 · Versión 1.1 · Fecha: 2026-11-30 · Estado: EN EJECUCIÓN — Fase 1 implementada en v2.35.0 (ADR-006)
+> Propuesta 02 · Versión 1.2 · Fecha: 2026-11-30 · Estado: EN EJECUCIÓN — Fase 1 en v2.35.0 (ADR-006) · Fase 2 en v2.36.0 (`diagram_export.py`)
 > Origen: revisión a fondo de la integración v2.34.0 (ADR-005) a petición del dueño del arnés.
 > Relación con ADR-005: no lo enmienda. Lo desarrolla: convierte sus dos capacidades "planificadas" (exports vía Diagrams, adaptador KubeDiagrams→IR) en un plan construible, y añade una decisión nueva — Graphviz como dependencia interna pineada con doble runtime — que requerirá su propio ADR (o enmienda) antes de implementarse.
 > Propósito: producir los diagramas que el arnés requiere (PLT-01) aprovechando que Diagrams es Python puro y que ambos proyectos ya demuestran visualización y descarga multi-formato, sin renunciar a la filosofía del arnés: una fuente gobernada por diagrama, dependencias opcionales pineadas y verificadas, adaptadores como vía de entrada, y degradación elegante.
@@ -111,7 +111,7 @@ Se **extiende la skill `sdlc-diagrams` existente**. No se crea un plugin del ent
 ## 9. Plan por fases
 
 1. **Fase 1 — ADR + dependencia** ✅ (v2.35.0): ADR-006 aceptada; Graphviz pineado en `harness-optional-deps`; `harness_doctor.py pinned_deps_status()` reporta sin bloquear; instalación documentada.
-2. **Fase 2 — Vía A**: `diagram_export.py` (codegen + ejecución condicionada + `check` anti-drift) para D2/D3/D5; fixtures y self-test.
+2. **Fase 2 — Vía A** ✅ (v2.36.0): `diagram_export.py codegen|export|check` para D2/D3/D5; codegen determinista con clusters anidados y colores; ejecución condicionada (exit 2 degradado); `check` anti-drift stdlib; 10 checks nuevos.
 3. **Fase 3 — Vía C+**: playground IR en el portal (Pyodide + `diagram_ir.py`), paleta de iconos buscable, export WASM client-side, enlaces compartibles.
 4. **Fase 4 — Vía B**: `k8s_import.py` offline (manifiestos/Helm → IR observado) con fixture dorado de `dot_json`; clúster vivo queda como fase posterior opt-in.
 

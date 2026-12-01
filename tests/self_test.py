@@ -664,6 +664,104 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = rund("validate", "--ir", duplicate_ir)
     check("IR validate: rechaza IDs de nodo duplicados", code == 1 and "duplicado" in out, out)
 
+# ── 9c3. Exports estáticos IR→Diagrams (ADR-006 Fase 2, v2.36) ───────────────
+print("\n[9c3] diagram_export: codegen derivado, degradación y anti-drift")
+EXPORT_SCRIPT = os.path.join(DIAG_SCRIPTS, "diagram_export.py")
+import diagram_export
+
+with tempfile.TemporaryDirectory() as tmp:
+    fixture_dep = os.path.join(ROOT, "tests", "fixtures", "diagram-deployment.ir.json")
+    code, out = rundiag(EXPORT_SCRIPT, "codegen", "--ir", fixture_dep, "--out", tmp)
+    src = open(os.path.join(tmp, "diagram-deployment.export.py"), encoding="utf-8").read() \
+        if os.path.isfile(os.path.join(tmp, "diagram-deployment.export.py")) else ""
+    check("export codegen: hulls anidados región→VPC→subnet como Cluster Diagrams",
+          code == 0 and src.count("with Cluster(") == 4
+          and "graph_attr={'color': \"#a78bfa\"}" in src, out)
+    check("export codegen: aristas etiquetadas y marca de vista derivada",
+          'Edge(label="SQL (TLS)")' in src and "no editar a mano" in src)
+    bis = os.path.join(tmp, "bis")
+    code2, _ = rundiag(EXPORT_SCRIPT, "codegen", "--ir", fixture_dep, "--out", bis)
+    src2 = open(os.path.join(bis, "diagram-deployment.export.py"), encoding="utf-8").read() \
+        if code2 == 0 else ""
+    check("export codegen: determinista (mismo IR → mismo script)", code2 == 0 and src == src2)
+
+with tempfile.TemporaryDirectory() as tmp:
+    ir_path = os.path.join(tmp, "cont.ir.json")
+    json.dump({"kind": "flow", "tipo": "container", "titulo": "C", "bandas": "hulls",
+               "grupos": {"Boundary: AWS": "#a78bfa"},
+               "nodos": [{"id": "api", "titulo": "API", "tipo": "service",
+                          "grupo": "Boundary: AWS", "ubicacion": "AWS",
+                          "icono": "aws.compute.ec2"}],
+               "aristas": []}, open(ir_path, "w", encoding="utf-8"), ensure_ascii=False)
+    # Resolver simulado: la suite no exige diagrams instalado (mismo patrón que iconos)
+    real_resolver = diagram_export.resolve_icon_class
+    diagram_export.resolve_icon_class = lambda icono: ("diagrams.aws.compute", "EC2")
+    try:
+        gen_code = diagram_export.cmd_codegen(ir_path, None, ("png",))
+    finally:
+        diagram_export.resolve_icon_class = real_resolver
+    src = open(os.path.join(tmp, "exports", "cont.export.py"), encoding="utf-8").read() \
+        if gen_code == 0 else ""
+    check("export codegen con icono: import y uso de la clase resuelta",
+          gen_code == 0 and "from diagrams.aws.compute import EC2" in src
+          and "api = EC2(" in src, src[:200])
+
+    mal = os.path.join(tmp, "flujo.ir.json")
+    json.dump({"kind": "flow", "titulo": "F",
+               "nodos": [{"id": "a", "titulo": "A", "tipo": "service"}], "aristas": []},
+              open(mal, "w", encoding="utf-8"), ensure_ascii=False)
+    code, out = rundiag(EXPORT_SCRIPT, "codegen", "--ir", mal, "--out", tmp)
+    check("export rechaza tipos fuera de D2/D3/D5 (el HTML gobierna los demás)",
+          code == 1 and "no exportable" in out, out)
+    code, out = rundiag(EXPORT_SCRIPT, "check", "--ir", ir_path)
+    check("export check sin exports pasa (capacidad opcional)",
+          code == 0 and "sin exports" in out, out)
+
+    # Lock simulado (la máquina de CI puede no tener Graphviz): check es stdlib puro
+    exp_dir = os.path.join(tmp, "exports")
+    png = bytes(range(32))
+    open(os.path.join(exp_dir, "cont.png"), "wb").write(png)
+    ir_hash = hashlib.sha256(open(ir_path, "rb").read()).hexdigest()
+    json.dump({"diagrams_version": "0.25.1", "exports": {"cont.ir.json": {
+        "ir_sha256": ir_hash, "formatos": ["png"], "script": "cont.export.py",
+        "archivos": {"cont.png": hashlib.sha256(png).hexdigest()}}}},
+        open(os.path.join(exp_dir, "index.json"), "w", encoding="utf-8"))
+    code, out = rundiag(EXPORT_SCRIPT, "check", "--ir", ir_path)
+    check("export check: IR y archivos vigentes = OK sin Diagrams/Graphviz",
+          code == 0 and "sin drift" in out, out)
+    open(os.path.join(exp_dir, "cont.png"), "ab").write(b"alterado")
+    code, out = rundiag(EXPORT_SCRIPT, "check", "--ir", ir_path)
+    check("export check: PNG alterado a mano = DRIFT (exit 1)",
+          code == 1 and "SHA-256" in out, out)
+    open(os.path.join(exp_dir, "cont.png"), "wb").write(png)
+    json.dump({**json.load(open(ir_path, encoding="utf-8")), "titulo": "C tocado"},
+              open(ir_path, "w", encoding="utf-8"), ensure_ascii=False)
+    code, out = rundiag(EXPORT_SCRIPT, "check", "--ir", ir_path)
+    check("export check: IR modificado sin re-exportar = DRIFT (exit 1)",
+          code == 1 and "cambió" in out, out)
+
+with tempfile.TemporaryDirectory() as tmp:
+    ir_path = os.path.join(tmp, "cont.ir.json")
+    json.dump({"kind": "flow", "tipo": "container", "titulo": "C", "bandas": "hulls",
+               "grupos": {"B": "#a78bfa"},
+               "nodos": [{"id": "api", "titulo": "API", "tipo": "service",
+                          "grupo": "B", "ubicacion": "AWS"}],
+               "aristas": []}, open(ir_path, "w", encoding="utf-8"), ensure_ascii=False)
+    import importlib.util as _ilu
+    import shutil as _sh_e
+    if _ilu.find_spec("diagrams") and _sh_e.which("dot"):
+        code, out = rundiag(EXPORT_SCRIPT, "export", "--ir", ir_path,
+                            "--formatos", "png,svg")
+        check("export real (Graphviz+diagrams presentes): archivos + lock",
+              code == 0 and os.path.isfile(os.path.join(tmp, "exports", "cont.png"))
+              and os.path.isfile(os.path.join(tmp, "exports", "index.json")), out)
+        code, out = rundiag(EXPORT_SCRIPT, "check", "--ir", ir_path)
+        check("export real: check pasa tras exportar", code == 0, out)
+    else:
+        code, out = rundiag(EXPORT_SCRIPT, "export", "--ir", ir_path)
+        check("export sin Graphviz/diagrams = DEGRADADO (exit 2), nunca traceback",
+              code == 2 and "DEGRADADO" in out and "Traceback" not in out, out)
+
 live_docs = [os.path.join(ROOT, p) for p in (
     "skills/sdlc-diagrams/SKILL.md", "skills/sdlc-cloud-engineer/SKILL.md",
     "docs/guia-de-uso-arnes-sdlc.md", "README.md")]
