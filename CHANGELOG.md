@@ -7,6 +7,21 @@ Todas las novedades relevantes del arnés se documentan aquí. Formato basado en
 - **MINOR** (2.x.0): skills nuevas, gates nuevos, features retrocompatibles.
 - **PATCH** (2.1.x): correcciones en scripts, plantillas o documentación.
 
+## [2.39.0] - 2026-12-01
+
+**Vista "diseño vs observado" en el portal (revisión arquitectónica verificable).** `diagram_drift.py` compara el IR de diseño aprobado (D3) con el IR observado importado por `k8s_import.py` y emite una página del portal que responde la pregunta de revisión: *¿el despliegue real sigue reflejando el diseño aprobado?*
+
+### Added
+- **`diagram_drift.py emit|check|gate`** (sdlc-diagrams):
+  - `emit`: página `paginas/diff-despliegue.html` — chips de resumen (conformes / a revisar / observados no aprobados), tabla de hallazgos con badge por clase y ambos diagramas interactivos lado a lado. Registrada en el portal; determinista y anti-drift con `check`.
+  - Semántica de revisión: **VERDE** conforme · **ÁMBAR** en diseño sin desplegar o distinto (`tipo`/`ubicacion`) · **ROJO** observado no aprobado en diseño.
+  - Emparejamiento por **título normalizado** (los ids difieren entre diseño y observado por construcción); recursos homónimos (Deployment+Service+Ingress con el mismo nombre) se emparejan por kind y los sobrantes quedan como hallazgos — nada desaparece de la comparación. Las aristas incluyen la etiqueta en la clave para no colapsar relaciones entre homónimos.
+  - `gate`: exit 1 si hay elementos observados no aprobados — deriva desplegada sin pasar por el diseño (usable como gate informativo en CI).
+  - Solo lectura sobre los dos IR fuente: la página es vista derivada sin recibo; la deriva se resuelve actualizando el diseño (nuevo recibo) o corrigiendo el despliegue.
+
+### Self-test
+- **8 checks nuevos** (sección 9c6): emparejamiento por título con homónimos, aristas rojas sin diseño, resumen por clase, página con chips/hallazgos/iframes, check OK y DRIFT por edición manual, gate rojo=1 y conforme=0. Suite: **409 checks OK** (408 sin kubediagrams/Graphviz: el import real se sustituye por la degradación).
+
 ## [2.38.0] - 2026-12-01
 
 **KubeDiagrams como adaptador de entrada K8s→IR (Fase 4, propuesta 02).** `k8s_import.py` convierte manifiestos/kustomize/Helm — offline primero, ADR-005 regla 6 — en un IR `deployment` **observado**: recursos → nodos con iconos `k8s.*` canónicos, namespaces/aplicaciones → hulls anidados, relaciones → aristas etiquetadas. El IR sale separado del IR de diseño, marcado con su procedencia, y el diff diseño-vs-observado se vuelve insumo verificable de revisión arquitectónica.

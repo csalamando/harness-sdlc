@@ -928,6 +928,66 @@ with tempfile.TemporaryDirectory() as tmp:
         check("k8s import sin kubediagrams/Graphviz = DEGRADADO (exit 2), nunca traceback",
               code == 2 and "DEGRADADO" in out and "Traceback" not in out, out)
 
+# ── 9c6. Vista diseño-vs-observado en el portal (v2.39) ─────────────────────
+print("\n[9c6] diagram_drift: emparejamiento por título, vista derivada y gate")
+DRIFT_SCRIPT = os.path.join(DIAG_SCRIPTS, "diagram_drift.py")
+import diagram_drift
+
+# Diseño que empareja parcialmente con el IR observado dorado: el Deployment
+# conforme, un Service observado no aprobado, y un CronJob en diseño sin desplegar.
+OBS_IR = json.load(open(FIX_IR, encoding="utf-8"))
+DIS_IR = {"kind": "flow", "tipo": "deployment", "titulo": "D3 diseño",
+          "bandas": "hulls", "grupos": {"Namespace: tienda": "#a78bfa"},
+          "nodos": [
+              {"id": "api", "titulo": "api-pedidos", "sub": "Deployment",
+               "tipo": "service", "grupo": "Namespace: tienda",
+               "ubicacion": "tienda"},
+              {"id": "cron", "titulo": "limpieza", "sub": "CronJob",
+               "tipo": "job", "grupo": "Namespace: tienda", "ubicacion": "tienda"}],
+          "aristas": []}
+
+nodos_dd, aristas_dd = diagram_drift.emparejar(DIS_IR, OBS_IR)
+clases_n = sorted(e["clase"] for e in nodos_dd)
+check("drift: empareja por título con recursos homónimos (nada desaparece)",
+      clases_n == ["a", "r", "r", "v"], str([(e["titulo"], e["clase"]) for e in nodos_dd]))
+check("drift: aristas observadas sin diseño = no aprobadas (rojo)",
+      [e["clase"] for e in aristas_dd] == ["r", "r"], str(aristas_dd))
+c_dd = diagram_drift.resumen(nodos_dd, aristas_dd)
+check("drift: resumen cuenta conformes / a revisar / no aprobados",
+      (c_dd["v"], c_dd["a"], c_dd["r"]) == (1, 1, 4), str(c_dd))
+
+with tempfile.TemporaryDirectory() as tmp:
+    dis_f = os.path.join(tmp, "diseno.ir.json")
+    obs_f = os.path.join(tmp, "observado.ir.json")
+    json.dump(DIS_IR, open(dis_f, "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump(OBS_IR, open(obs_f, "w", encoding="utf-8"), ensure_ascii=False)
+    spec = os.path.join(tmp, "spec")
+    os.makedirs(spec)
+    code, out = rundiag(DRIFT_SCRIPT, "emit", "--diseno", dis_f,
+                        "--observado", obs_f, "--spec", spec)
+    pagina = os.path.join(spec, "portal", "paginas", "diff-despliegue.html")
+    html_dd = open(pagina, encoding="utf-8").read() if os.path.isfile(pagina) else ""
+    check("drift emit: página con chips, hallazgos y ambos diagramas en iframes",
+          code == 0 and "conformes" in html_dd and "no aprobado" in html_dd
+          and html_dd.count("srcdoc=") == 2 and "observado, no aprobado" in html_dd, out)
+    code, out = rundiag(DRIFT_SCRIPT, "check", "--diseno", dis_f,
+                        "--observado", obs_f, "--spec", spec)
+    check("drift check: recién emitida = OK", code == 0 and "sin drift" in out, out)
+    with open(pagina, "a", encoding="utf-8") as f:
+        f.write("<!-- tocada -->")
+    code, out = rundiag(DRIFT_SCRIPT, "check", "--diseno", dis_f,
+                        "--observado", obs_f, "--spec", spec)
+    check("drift check: página editada a mano = DRIFT (exit 1)",
+          code == 1 and "DRIFT" in out, out)
+    code, out = rundiag(DRIFT_SCRIPT, "gate", "--diseno", dis_f, "--observado", obs_f)
+    check("drift gate: observado no aprobado = exit 1",
+          code == 1 and "no aprobados" in out, out)
+    # Caso conforme: observado idéntico al diseño (mismos atributos comparados)
+    json.dump(DIS_IR, open(obs_f, "w", encoding="utf-8"), ensure_ascii=False)
+    code, out = rundiag(DRIFT_SCRIPT, "gate", "--diseno", dis_f, "--observado", obs_f)
+    check("drift gate: despliegue conforme = exit 0",
+          code == 0 and "sin deriva" in out, out)
+
 # ── 9d. mdview: visor Markdown de la spec dentro del portal (v2.18/2.20) ─────
 print("\n[9d] mdview.py (docs Markdown → páginas del portal)")
 MDV = os.path.join(ORCH, "mdview.py")
